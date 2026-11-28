@@ -5,7 +5,7 @@
 `lead_lookup` 的一次调用并据此作答。
 
 本仓库是可独立运行、可独立验证的实现：FastAPI 服务 + 工具注册 + CRM / 招商 AI 接口桩 +
-91 个 pytest 用例 + 逐条验收证据日志。**不含任何真实企业、真实联系人或客户名称**，
+94 个 pytest 用例 + 逐条验收证据日志。**不含任何真实企业、真实联系人或客户名称**，
 数据全部是 `app/seed.py` 里的虚构样例。
 
 ---
@@ -68,7 +68,7 @@ pip install -r requirements-dev.txt
 # ② 建库 + 灌虚构数据（打印 seeded org ... leads 5）
 python -m app.seed
 
-# ③ 跑测试（预期 91 passed）
+# ③ 跑测试（预期 94 passed）
 python -m pytest
 
 # ④ 起服务（预期 Uvicorn running on http://127.0.0.1:8000）
@@ -134,7 +134,7 @@ app/
   tools/schema_lead_lookup.py  参数模型与 JSON schema（同一份定义导出给模型并做校验）
   tools/lead_lookup.py   工具实现（list / detail 两个分支）
 migrations/              Alembic（0001 建四张表）
-tests/                   91 个用例：权限 14、纪要 10、校验 28、字段契约 10、身份边界 10、8 问 9、契约 7、反向对照 3
+tests/                   94 个用例：权限 14、纪要 10、校验 28、字段契约 10、身份边界 13、8 问 9、契约 7、反向对照 3
 docs/checks/             逐条 AC 证据日志
 scripts/                 capture_evidence.py、smoke_http.sh
 ```
@@ -148,7 +148,7 @@ scripts/                 capture_evidence.py、smoke_http.sh
 ### AC1 业务员传 owner=team 报权限错误，主管传 owner=team 返回团队数据
 
 ```bash
-python -m pytest tests/test_permissions.py tests/test_identity_boundary.py -q   # 24 passed
+python -m pytest tests/test_permissions.py tests/test_identity_boundary.py -q   # 27 passed
 bash scripts/smoke_http.sh                             # 看 "AC1" 两段
 cat docs/checks/ac1_owner_scope.log
 ```
@@ -209,9 +209,10 @@ cat docs/checks/ac4_eight_qa.log
 | 项 | 值 | 证据 |
 | --- | --- | --- |
 | 测试文件 | 8 | `ls tests/test_*.py` |
-| 用例数 | 91 passed | `docs/checks/pytest.log` |
-| 用例分布 | 权限 14 / 纪要 10 / 校验 28 / 字段契约 10 / 身份边界 10 / 8 问 9 / 工具契约 7 / 反向对照 3 | `python -m pytest --collect-only -q` |
+| 用例数 | 94 passed | `docs/checks/pytest.log` |
+| 用例分布 | 权限 14 / 纪要 10 / 校验 28 / 字段契约 10 / 身份边界 13 / 8 问 9 / 工具契约 7 / 反向对照 3 | `python -m pytest --collect-only -q` |
 | 迁移 | 1 个版本，建 4 张表 | `docs/checks/alembic.log` |
+| 统一列 | 四张业务表均含 id/org_id/site_id/created_at/created_by/updated_at/deleted_at | `docs/checks/schema_columns.log` |
 | 真实 HTTP 冒烟 | 6 段请求全部符合预期 | `docs/checks/smoke_http.log` |
 | 证据脚本 | 4 条 AC 全 PASS，`failures = 0` | `docs/checks/ac*.log` |
 | 干净克隆复跑 | `git clone` 到空目录后测试与冒烟均 exit=0 | `docs/checks/pytest_clean_clone.log`、`docs/checks/smoke_http_clean_clone.log` |

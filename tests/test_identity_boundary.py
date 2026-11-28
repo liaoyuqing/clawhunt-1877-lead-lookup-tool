@@ -150,3 +150,30 @@ def test_manager_scope_unions_the_sites_it_manages(client):
     for row in data["leads"]:
         sites.add(row["lead_id"])
     assert len(sites) == 5
+
+def test_production_environment_refuses_unsigned_headers(monkeypatch):
+    """Default-deny: outside dev, trusted-gateway mode is not even selectable."""
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("IAM_MODE", raising=False)
+    with pytest.raises(Unauthenticated) as excinfo:
+        identity_from_headers(dict(SALES_HEADERS))
+    assert "签名" in str(excinfo.value)
+
+    monkeypatch.setenv("IAM_MODE", "trusted_gateway")
+    with pytest.raises(Unauthenticated):
+        identity_from_headers(dict(SALES_HEADERS))
+
+
+def test_production_environment_accepts_signed_headers(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("IAM_MODE", "signed")
+    monkeypatch.setenv("IAM_SHARED_SECRET", SECRET)
+    identity = identity_from_headers(signed(dict(SIGNED_HEADERS)))
+    assert identity.role == "sales"
+
+
+def test_dev_environment_still_allows_the_gateway_stub(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "dev")
+    monkeypatch.delenv("IAM_MODE", raising=False)
+    identity = identity_from_headers(dict(SALES_HEADERS))
+    assert identity.role == "sales"

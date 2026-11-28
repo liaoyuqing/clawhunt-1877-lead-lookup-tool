@@ -113,8 +113,30 @@ def verify_signature(headers: Mapping[str, str], secret: str) -> None:
     return None
 
 
+DEV_ENVS = frozenset({"dev", "development", "test", "local"})
+
+
+def app_env() -> str:
+    return (os.environ.get("APP_ENV") or "dev").strip().lower()
+
+
 def mode_from_env() -> str:
-    return (os.environ.get("IAM_MODE") or MODE_TRUSTED).strip().lower()
+    """Resolve the identity mode, refusing the unsafe combination outright.
+
+    Trusted-gateway mode is a development convenience: it trusts whatever
+    x-iam-* headers arrive. Outside a development environment that is an
+    authentication bypass, so the process fails closed instead of starting up
+    with a header-trusting listener.
+    """
+    mode = (os.environ.get("IAM_MODE") or "").strip().lower()
+    if not mode:
+        mode = MODE_TRUSTED if app_env() in DEV_ENVS else MODE_SIGNED
+    if mode == MODE_TRUSTED and app_env() not in DEV_ENVS:
+        raise Unauthenticated(
+            "非开发环境不接受未签名的身份头，请设置 IAM_MODE=signed 并提供 IAM_SHARED_SECRET",
+            details={"app_env": app_env(), "required_mode": MODE_SIGNED},
+        )
+    return mode
 
 
 def identity_from_headers(headers: Mapping[str, str]) -> Identity:

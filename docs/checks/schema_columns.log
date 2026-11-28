@@ -1,0 +1,24 @@
+Unified business-table columns - required by the ticket's technical convention
+command: DATABASE_URL=sqlite:///./schema.db python -m alembic upgrade head
+
+crm_lead: 16 columns
+  columns=id, org_id, site_id, created_at, created_by, updated_at, deleted_at, company_name, grade, stage, owner_user_id, next_action, last_contact_at, contact_name, contact_title, source
+  required_present=ALL
+  verdict=PASS
+
+crm_follow_up: 12 columns
+  columns=id, org_id, site_id, created_at, created_by, updated_at, deleted_at, lead_id, happened_at, channel, summary, next_step
+  required_present=ALL
+  verdict=PASS
+
+crm_meeting_note: 14 columns
+  columns=id, org_id, site_id, created_at, created_by, updated_at, deleted_at, lead_id, status, held_at, needs, next_step, confirmed_at, confirmed_by
+  required_present=ALL
+  verdict=PASS
+
+sai_lead_assessment: 12 columns
+  columns=id, org_id, site_id, created_at, created_by, updated_at, deleted_at, lead_id, suggested_grade, score, rationale, model_version
+  required_present=ALL
+  verdict=PASS
+
+SCHEMA_OVERALL=PASS
