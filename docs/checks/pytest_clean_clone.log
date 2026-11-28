@@ -1,4 +1,4 @@
-# command: git clone <repo> clean && cd clean && python -m pytest
-...................                                                      [100%]
-91 passed in 1.65s
-exit_code=0
+# clean clone: git clone <repo> clean2 && cd clean2 && python -m pytest
+........................................................................ [ 76%]
+......................                                                   [100%]
+94 passed in 1.81s

@@ -2,7 +2,7 @@
 
 | 文件 | 生成方式 | 内容 |
 | --- | --- | --- |
-| `pytest.log` | `python -m pytest -v` | 68 个用例逐条结果与总耗时 |
+| `pytest.log` | `python -m pytest -v` | 94 个用例逐条结果与总耗时 |
 | `alembic.log` | `DATABASE_URL=sqlite:///./mig.db python -m alembic upgrade head` | 迁移版本 0001 建表 |
 | `smoke_http.log` | `bash scripts/smoke_http.sh` | 真实 HTTP（uvicorn）下的 AC1–AC4 请求与响应 |
 | `ac1_owner_scope.log` | `python scripts/capture_evidence.py` | owner 范围：业务员被拒 / 主管通过 / 负向对照 |
