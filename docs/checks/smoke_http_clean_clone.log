@@ -1,0 +1,20 @@
+# clean clone: git clone <repo> clean && cd clean && bash scripts/smoke_http.sh
+== healthz
+{"status":"ok","version":"1.0.0","env":"dev","stubs":true,"missing_upstream_settings":[]}
+== AC1 sales owner=team (expect 403)
+http_status=403
+{"error":{"code":"permission_denied","message":"owner=team 仅主管可用；业务员只能查询本人负责的线索","field":"owner","role":"sales","allowed_owners":["me"],"hint":"改用 owner=me 查询本人线索，或联系主管代为查看团队数据"}}
+== AC1 manager owner=team (expect 200)
+http_status=200
+{"tool":"lead_lookup","status":"ok","generated_at":"2026-11-28T04:36:13+00:00","result":{"mode":"list","owner":"team","filters":{"grade":null,"stage":null,"no_follow_up_days":null},"total_matched":5,"returned":5,"truncated":false,"leads":[{"lead_id":"c0000000-0000-4000-8000-000000000004","company":"灯野智能装备","grade":"C","stage":"contacted","last_contact_at":null,"no_follow_up_days":null,
+== AC2 detail, draft must be absent
+OK: no draft text
+{"tool":"lead_lookup","status":"ok","generated_at":"2026-11-28T04:36:13+00:00","result":{"mode":"detail","lead":{"lead_id":"c0000000-0000-4000-8000-000000000001","company":"示例科技有限公司","grade":"A","stage":"qualified","source":"referral","last_contact_at":"2026-11-16T04:36:08+00:00","next_action":"发出联合方案初稿","contact":{"value":"张**","x-pii":true,"raw_length":3,"title"
+== AC2 detail, draft-only lead
+{"tool":"lead_lookup","status":"ok","generated_at":"2026-11-28T04:36:13+00:00","result":{"mode":"detail","lead":{"lead_id":"c0000000-0000-4000-8000-000000000002","company":"环轨数据服务","grade":"B","stage":"visit_done","source":"event","last_contact_at":"2026-11-25T04:36:08+00:00","next_action":"等对方确认预算口径","contact":{"value":"李*","x-pii":true,"raw_length":2,"title":"采�
+== AC3 limit=50 (expect 422)
+http_status=422
+{"error":{"code":"invalid_argument","message":"参数校验失败：limit Input should be less than or equal to 20","errors":[{"field":"limit","message":"Input should be less than or equal to 20","type":"less_than_equal"}]}}
+== AC4 q1: my A-grade leads not followed up this week
+{"tool":"lead_lookup","status":"ok","generated_at":"2026-11-28T04:36:13+00:00","result":{"mode":"list","owner":"me","filters":{"grade":"A","stage":null,"no_follow_up_days":7},"total_matched":1,"returned":1,"truncated":false,"leads":[{"lead_id":"c0000000-0000-4000-8000-000000000001","company":"示例科技有限公司","grade":"A","stage":"qualified","last_contact_at":"2026-11-16T04:36:08+00:00","no_follow_up_days":12,"next_action":"发出联合方案初稿"}]}}
+== smoke finished

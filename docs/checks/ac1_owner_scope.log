@@ -1,0 +1,24 @@
+AC1 - salesperson is refused owner=team, manager receives team rows
+
+case=sales + owner=team
+request_headers=x-iam-role: sales, x-iam-user-id: aaaaaaaa-0000-4000-8000-000000000001
+http_status=403
+error_code=permission_denied
+error_field=owner
+allowed_owners=['me']
+verdict=PASS
+
+case=manager + owner=team
+request_headers=x-iam-role: manager, x-iam-user-id: bbbbbbbb-0000-4000-8000-000000000009
+http_status=200
+owner_echo=team
+total_matched=5 returned=5
+companies=灯野智能装备, 港屿物流, 松间文化传播, 示例科技有限公司, 环轨数据服务
+verdict=PASS
+
+case=sales + owner=me (negative control: no colleague rows)
+http_status=200
+returned=3 companies=港屿物流, 示例科技有限公司, 环轨数据服务
+verdict=PASS
+
+AC1_OVERALL=PASS

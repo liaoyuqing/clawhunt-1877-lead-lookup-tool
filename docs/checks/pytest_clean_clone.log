@@ -1,0 +1,2 @@
+# clean clone: git clone <repo> clean && cd clean && python -m pytest -q
+.......................................................................  [100%]
