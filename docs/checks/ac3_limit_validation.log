@@ -1,0 +1,14 @@
+AC3 - limit=50 is refused by parameter validation
+
+case=list + limit=50
+http_status=422
+error_code=invalid_argument
+error_detail=[{"field":"limit","message":"Input should be less than or equal to 20","type":"less_than_equal"}]
+verdict=PASS
+
+accepted_limits=1,5,10,20  rejected_limits=0,-1,21,50,200
+limit=1 -> http_status=200
+limit=20 -> http_status=200
+limit=21 -> http_status=422
+
+AC3_OVERALL=PASS

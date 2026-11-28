@@ -1,0 +1,44 @@
+AC4 - eight fictional question/answer scenarios through the tool
+
+question_q1=我这周有哪些 A 档线索还没跟进？
+  args={"mode":"list","owner":"me","grade":"A","no_follow_up_days":7}
+  http_status=200 rendered_chars=344
+  answer=1 rows: 示例科技有限公司
+  verdict=PASS
+question_q2=示例科技上次拜访谈了什么？
+  args={"mode":"detail","lead_id":"c0000000-0000-4000-8000-000000000001"}
+  http_status=200 rendered_chars=980
+  answer=detail: 示例科技有限公司 (confirmed note returned); ai_grade=A score=86
+  verdict=PASS
+question_q3=有哪些线索超过 60 天没动了？
+  args={"mode":"list","owner":"me","no_follow_up_days":60}
+  http_status=200 rendered_chars=337
+  answer=1 rows: 港屿物流
+  verdict=PASS
+question_q4=我名下有没有一次都没联系过的线索？
+  args={"mode":"list","owner":"me","no_follow_up_days":90}
+  http_status=200 rendered_chars=322
+  answer=1 rows: 灯野智能装备
+  verdict=PASS
+question_q5=团队现在整体在谈哪些阶段？
+  args={"mode":"list","owner":"team","limit":20}
+  http_status=200 rendered_chars=1106
+  answer=5 rows: 灯野智能装备, 港屿物流, 松间文化传播, 示例科技有限公司, 环轨数据服务
+  verdict=PASS
+question_q6=环轨数据那边确认下来的需求是什么？
+  args={"mode":"detail","lead_id":"c0000000-0000-4000-8000-000000000002"}
+  http_status=200 rendered_chars=400
+  answer=detail: 环轨数据服务 (no confirmed minutes returned)
+  verdict=PASS
+question_q7=松间文化 AI 初判给的是几档？
+  args={"mode":"detail","lead_id":"c0000000-0000-4000-8000-000000000003"}
+  http_status=200 rendered_chars=613
+  answer=detail: 松间文化传播 (no confirmed minutes returned); ai_grade=A score=79
+  verdict=PASS
+question_q8=把我的线索都列出来（尽可能多）
+  args={"mode":"list","owner":"me","limit":20}
+  http_status=200 rendered_chars=734
+  answer=3 rows: 港屿物流, 示例科技有限公司, 环轨数据服务
+  verdict=PASS
+
+AC4_OVERALL=PASS
