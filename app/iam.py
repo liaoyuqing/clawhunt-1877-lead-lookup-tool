@@ -1,14 +1,24 @@
-"""S2-IAM stub.
+"""S2-IAM stub: identity, role and data scope.
 
-The production integration point is a signed JWT issued by S2-IAM. For this
-ticket the same identity object is derived from trusted gateway headers so the
-tool can be built and tested before S2-IAM ships; see README section
-"Upstream integration points". Never trust these headers on a public listener:
-the gateway strips and re-signs them.
+Two modes, chosen by IAM_MODE:
+
+* trusted_gateway (default, local development): the gateway strips inbound
+  x-iam-* headers and injects its own. Nothing in this process can verify that,
+  so this mode must never be enabled on a listener reachable from the internet.
+* signed: every request must also carry x-iam-timestamp and x-iam-signature, an
+  HMAC-SHA256 over the canonical identity string keyed with IAM_SHARED_SECRET.
+  A forged or replayed header set is refused with 401 before any data is read.
+
+The S2-IAM ticket replaces both with a verified JWT; Identity and the scope
+helpers stay unchanged, so only identity_from_headers is rewritten.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Mapping
@@ -17,7 +27,12 @@ from .errors import Unauthenticated
 
 ROLE_SALES = "sales"
 ROLE_MANAGER = "manager"
-MANAGER_ROLES = frozenset({ROLE_MANAGER, "org_admin"})
+ROLE_ORG_ADMIN = "org_admin"
+MANAGER_ROLES = frozenset({ROLE_MANAGER, ROLE_ORG_ADMIN})
+VALID_ROLES = frozenset({ROLE_SALES, ROLE_MANAGER, ROLE_ORG_ADMIN})
+
+MODE_TRUSTED = "trusted_gateway"
+MODE_SIGNED = "signed"
 
 H_USER = "x-iam-user-id"
 H_ROLE = "x-iam-role"
@@ -25,6 +40,10 @@ H_ORG = "x-iam-org-id"
 H_SITE = "x-iam-site-id"
 H_SITES = "x-iam-managed-sites"
 H_NAME = "x-iam-display-name"
+H_TS = "x-iam-timestamp"
+H_SIG = "x-iam-signature"
+
+SIGNATURE_TOLERANCE_SECONDS = 300
 
 
 @dataclass(frozen=True)
@@ -58,17 +77,66 @@ def _uuid_header(headers: Mapping[str, str], key: str, required: bool = True) ->
         raise Unauthenticated(f"身份头 {key} 不是合法 UUID") from exc
 
 
+def canonical_string(headers: Mapping[str, str], timestamp: str) -> str:
+    """The exact byte string a caller must sign to prove who they are."""
+    parts = [
+        (headers.get(H_USER) or "").strip(),
+        (headers.get(H_ROLE) or "").strip().lower(),
+        (headers.get(H_ORG) or "").strip(),
+        (headers.get(H_SITE) or "").strip(),
+        (headers.get(H_SITES) or "").strip(),
+        (headers.get(H_NAME) or "").strip(),
+        timestamp,
+    ]
+    return "|".join(parts)
+
+
+def sign(headers: Mapping[str, str], timestamp: str, secret: str) -> str:
+    payload = canonical_string(headers, timestamp).encode("utf-8")
+    return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+def verify_signature(headers: Mapping[str, str], secret: str) -> None:
+    timestamp = (headers.get(H_TS) or "").strip()
+    signature = (headers.get(H_SIG) or "").strip().lower()
+    if not timestamp or not signature:
+        raise Unauthenticated("签名模式下缺少 x-iam-timestamp 或 x-iam-signature")
+    try:
+        issued = int(timestamp)
+    except ValueError as exc:
+        raise Unauthenticated("x-iam-timestamp 不是 Unix 秒") from exc
+    if abs(time.time() - issued) > SIGNATURE_TOLERANCE_SECONDS:
+        raise Unauthenticated("身份签名已过期，请重新签发", details={"max_skew_seconds": SIGNATURE_TOLERANCE_SECONDS})
+    expected = sign(headers, timestamp, secret)
+    if not hmac.compare_digest(expected, signature):
+        raise Unauthenticated("身份签名不匹配：请求头未被可信网关签发")
+    return None
+
+
+def mode_from_env() -> str:
+    return (os.environ.get("IAM_MODE") or MODE_TRUSTED).strip().lower()
+
+
 def identity_from_headers(headers: Mapping[str, str]) -> Identity:
     # Mapping lookups are case-insensitive for Starlette Headers, plain dicts are not.
     lowered = {str(k).lower(): v for k, v in headers.items()}
+    mode = mode_from_env()
+    if mode == MODE_SIGNED:
+        secret = os.environ.get("IAM_SHARED_SECRET") or ""
+        if not secret:
+            raise Unauthenticated("签名模式已启用但未配置 IAM_SHARED_SECRET", details={"mode": mode})
+        verify_signature(lowered, secret)
+    elif mode != MODE_TRUSTED:
+        raise Unauthenticated(f"未知 IAM_MODE {mode}", details={"allowed": [MODE_TRUSTED, MODE_SIGNED]})
+
     user_id = _uuid_header(lowered, H_USER)
     org_id = _uuid_header(lowered, H_ORG)
     site_id = _uuid_header(lowered, H_SITE)
     role = (lowered.get(H_ROLE) or "").strip().lower()
     if not role:
         raise Unauthenticated("缺少身份头 " + H_ROLE)
-    if role not in {ROLE_SALES, ROLE_MANAGER, "org_admin"}:
-        raise Unauthenticated(f"未知角色 {role}")
+    if role not in VALID_ROLES:
+        raise Unauthenticated(f"未知角色 {role}", details={"allowed": sorted(VALID_ROLES)})
     managed_raw = (lowered.get(H_SITES) or "").strip()
     managed: list[uuid.UUID] = []
     for chunk in managed_raw.split(","):

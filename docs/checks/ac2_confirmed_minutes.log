@@ -2,7 +2,7 @@ AC2 - unconfirmed minutes drafts never appear in a detail result
 
 case=detail of a lead that has one confirmed note AND one newer draft
 http_status=200
-confirmed_note.held_at=2026-11-16T04:35:19+00:00
+confirmed_note.held_at=2026-11-16T04:43:37+00:00
 confirmed_note.needs=需要可容纳 40 人的固定会议室档期，以及产业对接活动的参与名额。
 draft_marker_present=False
 draft_only_text_present=False

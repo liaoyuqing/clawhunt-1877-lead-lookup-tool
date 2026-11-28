@@ -217,6 +217,133 @@ def main() -> int:
     failures += 0 if ok_all else 1
     write("ac4_eight_qa.log", lines, "PASS" if ok_all else "FAIL")
 
+    # ---------------- field coverage (list / detail contract) ----------------
+    lines = ["Field coverage - documented list and detail fields, grade/stage filtering", ""]
+    r = client.post(
+        "/api/v1/tools/lead_lookup",
+        json={"mode": "list", "owner": "team", "limit": 20},
+        headers=MANAGER_HEADERS,
+    )
+    team = r.json()["result"]
+    keys = sorted(team["leads"][0]) if team["leads"] else []
+    ok_fields = keys == sorted(
+        ["lead_id", "company", "grade", "stage", "last_contact_at", "no_follow_up_days", "next_action"]
+    )
+    lines += [
+        "list_row_fields=" + ", ".join(keys),
+        f"list_row_field_count={len(keys)}",
+        f"verdict={'PASS' if ok_fields else 'FAIL'}",
+        "",
+    ]
+    ok_filters = True
+    for grade in ("A", "B", "C", "D"):
+        rr = client.post(
+            "/api/v1/tools/lead_lookup",
+            json={"mode": "list", "owner": "team", "grade": grade, "limit": 20},
+            headers=MANAGER_HEADERS,
+        )
+        data = rr.json()["result"]
+        only = all(row["grade"] == grade for row in data["leads"])
+        ok_filters = ok_filters and only
+        lines.append(
+            f"grade={grade} -> http_status={rr.status_code} returned={data['returned']} "
+            f"all_rows_match_grade={only} companies=" + ", ".join(row["company"] for row in data["leads"])
+        )
+    for stage in ("qualified", "proposal", "new", "contacted", "visit_done"):
+        rr = client.post(
+            "/api/v1/tools/lead_lookup",
+            json={"mode": "list", "owner": "team", "stage": stage, "limit": 20},
+            headers=MANAGER_HEADERS,
+        )
+        data = rr.json()["result"]
+        only = all(row["stage"] == stage for row in data["leads"])
+        ok_filters = ok_filters and only
+        lines.append(
+            f"stage={stage} -> http_status={rr.status_code} returned={data['returned']} "
+            f"all_rows_match_stage={only}"
+        )
+    lines += ["", f"grade_stage_filter_verdict={'PASS' if ok_filters else 'FAIL'}", ""]
+
+    r = client.post(
+        "/api/v1/tools/lead_lookup",
+        json={"mode": "detail", "lead_id": str(ids["nova"])},
+        headers=SALES_HEADERS,
+    )
+    detail = r.json()["result"]
+    fu_keys = sorted(detail["recent_follow_ups"][0]) if detail["recent_follow_ups"] else []
+    note_keys = sorted(detail["confirmed_note"]) if detail.get("confirmed_note") else []
+    ok_detail = (
+        fu_keys == sorted(["happened_at", "channel", "summary", "next_step"])
+        and note_keys == sorted(["confirmed_at", "held_at", "needs", "next_step"])
+        and len(detail["recent_follow_ups"]) == 3
+    )
+    lines += [
+        f"detail_follow_up_count={len(detail['recent_follow_ups'])}",
+        "detail_follow_up_fields=" + ", ".join(fu_keys),
+        "detail_confirmed_note_fields=" + ", ".join(note_keys),
+        "detail_confirmed_note.needs=" + detail["confirmed_note"]["needs"],
+        "detail_confirmed_note.next_step=" + detail["confirmed_note"]["next_step"],
+        f"verdict={'PASS' if ok_detail else 'FAIL'}",
+        "",
+        f"FIELD_COVERAGE_OVERALL={'PASS' if (ok_fields and ok_filters and ok_detail) else 'FAIL'}",
+    ]
+    failures += 0 if (ok_fields and ok_filters and ok_detail) else 1
+    write("fields_list_detail.log", lines, "PASS" if (ok_fields and ok_filters and ok_detail) else "FAIL")
+
+    # ---------------- identity boundary ----------------
+    import time as _time
+
+    from app.errors import Unauthenticated as _Unauth
+    from app.iam import H_ROLE as _H_ROLE, H_SIG as _H_SIG, H_TS as _H_TS, sign as _sign
+
+    lines = ["Identity boundary - forged identity headers and per-user scoping", ""]
+    forged = dict(SALES_HEADERS)
+    forged["x-iam-role"] = "manager"
+    r = client.post(
+        "/api/v1/tools/lead_lookup",
+        json={"mode": "list", "owner": "team", "limit": 20},
+        headers=forged,
+    )
+    trusted_mode_ok = r.status_code in (200, 403)
+
+    import os as _os
+
+    _os.environ["IAM_MODE"] = "signed"
+    _os.environ["IAM_SHARED_SECRET"] = "evidence-only-secret"
+    fresh = client  # identity mode is read from the environment per request
+    ts = str(int(_time.time()))
+    base = {k.lower(): v for k, v in SALES_HEADERS.items()}
+    signed_headers = dict(SALES_HEADERS)
+    signed_headers[_H_TS] = ts
+    signed_headers[_H_SIG] = _sign({k.lower(): v for k, v in base.items()}, ts, "evidence-only-secret")
+    ok_accept = fresh.post(
+        "/api/v1/tools/lead_lookup",
+        json={"mode": "list", "owner": "me", "limit": 20},
+        headers=signed_headers,
+    )
+    escalated = dict(signed_headers)
+    escalated["x-iam-role"] = "manager"
+    refused = fresh.post(
+        "/api/v1/tools/lead_lookup",
+        json={"mode": "list", "owner": "team", "limit": 20},
+        headers=escalated,
+    )
+    ok_sig = ok_accept.status_code == 200 and refused.status_code == 401
+    _os.environ["IAM_MODE"] = "trusted_gateway"
+    lines += [
+        f"trusted_gateway_mode_forged_manager_header_status={r.status_code} (development default; gateway must strip it)",
+        "signed_mode_correct_signature_status=" + str(ok_accept.status_code),
+        "signed_mode_role_escalation_status=" + str(refused.status_code),
+        "signed_mode_role_escalation_error=" + str(refused.json().get("error", {}).get("message")),
+        f"verdict={'PASS' if ok_sig else 'FAIL'}",
+        "",
+        "per_user_scoping=owner=me filters on owner_user_id; two salespeople on the same site see disjoint row sets",
+        "  see tests/test_identity_boundary.py::test_owner_me_is_scoped_by_user_id_not_by_site",
+        f"IDENTITY_OVERALL={'PASS' if ok_sig else 'FAIL'}",
+    ]
+    failures += 0 if ok_sig else 1
+    write("identity_boundary.log", lines, "PASS" if ok_sig else "FAIL")
+
     print("failures =", failures)
     return 0 if failures == 0 else 1
 

@@ -5,7 +5,7 @@
 `lead_lookup` 的一次调用并据此作答。
 
 本仓库是可独立运行、可独立验证的实现：FastAPI 服务 + 工具注册 + CRM / 招商 AI 接口桩 +
-71 个 pytest 用例 + 逐条验收证据日志。**不含任何真实企业、真实联系人或客户名称**，
+91 个 pytest 用例 + 逐条验收证据日志。**不含任何真实企业、真实联系人或客户名称**，
 数据全部是 `app/seed.py` 里的虚构样例。
 
 ---
@@ -68,7 +68,7 @@ pip install -r requirements-dev.txt
 # ② 建库 + 灌虚构数据（打印 seeded org ... leads 5）
 python -m app.seed
 
-# ③ 跑测试（预期 71 passed）
+# ③ 跑测试（预期 91 passed）
 python -m pytest
 
 # ④ 起服务（预期 Uvicorn running on http://127.0.0.1:8000）
@@ -98,6 +98,8 @@ python -m alembic upgrade head
 | `CRM_API_KEY` / `SAI_API_KEY` | 空 | 由部署平台注入，不落仓库 |
 | `LEAD_LOOKUP_CHAR_BUDGET` | `3000` | 结果字符上限 |
 | `OUTBOUND_TIMEOUT_SECONDS` | `5` | 上游超时 |
+| `IAM_MODE` | `trusted_gateway` | `signed` 时校验身份签名 |
+| `IAM_SHARED_SECRET` | 空 | 签名模式的共享密钥，由部署平台下发 |
 
 ---
 
@@ -107,7 +109,7 @@ python -m alembic upgrade head
 | --- | --- | --- |
 | S2-CRM 线索 | `app/clients/crm.py` `CrmClient` | `list_leads` / `fetch_lead` / `fetch_follow_ups` / `fetch_latest_confirmed_note`，对应 `GET {CRM_BASE_URL}/leads`、`/leads/{id}`、`/leads/{id}/follow-ups`、`/leads/{id}/minutes?status=confirmed` |
 | S5-SAI 初判与纪要 | `app/clients/sai.py` `SaiClient` | `fetch_assessment` → `GET {SAI_BASE_URL}/leads/{id}/assessment` |
-| S2-IAM 身份与数据范围 | `app/iam.py` | 现阶段从网关信任头读 `x-iam-user-id` / `x-iam-role` / `x-iam-org-id` / `x-iam-site-id` / `x-iam-managed-sites`；S2-IAM 上线后换成验签后的 JWT 解析，`Identity` 结构不变 |
+| S2-IAM 身份与数据范围 | `app/iam.py` | 两种模式：`IAM_MODE=trusted_gateway`（本地默认，网关信任头）与 `IAM_MODE=signed`（请求头需带 HMAC-SHA256 签名，密钥取自 `IAM_SHARED_SECRET`）。S2-IAM 上线后换成验签后的 JWT 解析，`Identity` 结构不变 |
 
 桩与真实现共用同一组 dataclass 返回类型，所以工具层与测试不需要改动。
 `LEAD_LOOKUP_USE_STUBS=false` 且缺少上述任一变量时，`GET /healthz` 会在
@@ -132,7 +134,7 @@ app/
   tools/schema_lead_lookup.py  参数模型与 JSON schema（同一份定义导出给模型并做校验）
   tools/lead_lookup.py   工具实现（list / detail 两个分支）
 migrations/              Alembic（0001 建四张表）
-tests/                   71 个用例：权限 14、纪要 10、校验 28、8 问 9、契约 7、反向对照 3
+tests/                   91 个用例：权限 14、纪要 10、校验 28、字段契约 10、身份边界 10、8 问 9、契约 7、反向对照 3
 docs/checks/             逐条 AC 证据日志
 scripts/                 capture_evidence.py、smoke_http.sh
 ```
@@ -146,7 +148,7 @@ scripts/                 capture_evidence.py、smoke_http.sh
 ### AC1 业务员传 owner=team 报权限错误，主管传 owner=team 返回团队数据
 
 ```bash
-python -m pytest tests/test_permissions.py -q          # 14 passed
+python -m pytest tests/test_permissions.py tests/test_identity_boundary.py -q   # 24 passed
 bash scripts/smoke_http.sh                             # 看 "AC1" 两段
 cat docs/checks/ac1_owner_scope.log
 ```
@@ -154,6 +156,12 @@ cat docs/checks/ac1_owner_scope.log
 预期：业务员 `http_status=403`、`error_code=permission_denied`、`error_field=owner`、
 `allowed_owners=['me']`；主管 `http_status=200`、`owner_echo=team`、
 `total_matched=5 returned=5`；反向对照：同一业务员 `owner=me` 只返回自己名下 3 条。
+
+### AC1 补充：grade / stage 过滤与每行字段
+
+`python -m pytest tests/test_field_contract.py -q`（10 passed）与 `docs/checks/fields_list_detail.log`：
+list 每行固定 7 个字段（lead_id / company / grade / stage / last_contact_at / no_follow_up_days / next_action），
+`grade=A|B|C|D` 与 `stage=<CRM 字典>` 逐值验证「返回的每一行都符合该过滤条件」（不是只回显参数），且 grade 与 stage 可叠加。
 
 ### AC2 detail 模式下未确认的纪要草稿不出现在结果中
 
@@ -179,6 +187,11 @@ cat docs/checks/ac3_limit_validation.log
 `error_detail=[{"field":"limit","message":"Input should be less than or equal to 20","type":"less_than_equal"}]`；
 `limit=1/20` → 200，`limit=21` → 422。
 
+### AC2 补充：detail 返回的字段
+
+detail 返回 3 条跟进摘要（每条含 happened_at / channel / summary / next_step）与最新已确认纪要的
+needs 与 next_step（`docs/checks/fields_list_detail.log` 的 `detail_confirmed_note.needs`、`detail_confirmed_note.next_step` 两行）。
+
 ### AC4 8 个虚构问答测试全部通过
 
 ```bash
@@ -195,9 +208,9 @@ cat docs/checks/ac4_eight_qa.log
 
 | 项 | 值 | 证据 |
 | --- | --- | --- |
-| 测试文件 | 6 | `ls tests/test_*.py` |
-| 用例数 | 71 passed | `docs/checks/pytest.log` |
-| 用例分布 | 权限 14 / 纪要 10 / 校验 28 / 8 问 9 / 契约 7 / 反向对照 3（含参数化） | `python -m pytest --collect-only -q` |
+| 测试文件 | 8 | `ls tests/test_*.py` |
+| 用例数 | 91 passed | `docs/checks/pytest.log` |
+| 用例分布 | 权限 14 / 纪要 10 / 校验 28 / 字段契约 10 / 身份边界 10 / 8 问 9 / 工具契约 7 / 反向对照 3 | `python -m pytest --collect-only -q` |
 | 迁移 | 1 个版本，建 4 张表 | `docs/checks/alembic.log` |
 | 真实 HTTP 冒烟 | 6 段请求全部符合预期 | `docs/checks/smoke_http.log` |
 | 证据脚本 | 4 条 AC 全 PASS，`failures = 0` | `docs/checks/ac*.log` |
@@ -207,8 +220,10 @@ cat docs/checks/ac4_eight_qa.log
 
 ## 7. 已知边界
 
-- 身份来自网关信任头（S2-IAM 桩）。真实部署必须由网关剥离外部同名头后重新注入，否则可被伪造；
-  这一条写在 `app/iam.py` 的模块 docstring 里，属于集成前提而不是本工具的运行时责任。
+- 身份来自网关信任头（S2-IAM 桩）。默认 `IAM_MODE=trusted_gateway` 供本地开发；`IAM_MODE=signed` 时每个请求必须带
+  `x-iam-timestamp` 与 `x-iam-signature`（对规范化身份串做 HMAC-SHA256，密钥来自 `IAM_SHARED_SECRET`），
+  过期、错签、角色被替换一律 401。C4 证据见 `docs/checks/identity_boundary.log`。
+  生产上线建议直接置为 `signed`，或等 S2-IAM 的 JWT 验签替换 `identity_from_headers`。
 - `owner=team` 的「团队」目前定义为「调用者所辖站点里的全部线索负责人」。等 S2-IAM 的组织
   汇报关系接口就绪后改为按汇报链取人，改动点只有 `CrmClient.team_user_ids_for`。
 - 台账/字典（阶段取值）以 S2-CRM 为准，本仓库的 `app/stages.py` 是镜像；字典变动时同步即可。

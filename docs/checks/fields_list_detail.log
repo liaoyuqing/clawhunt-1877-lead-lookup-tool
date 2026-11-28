@@ -1,0 +1,26 @@
+Field coverage - documented list and detail fields, grade/stage filtering
+
+list_row_fields=company, grade, last_contact_at, lead_id, next_action, no_follow_up_days, stage
+list_row_field_count=7
+verdict=PASS
+
+grade=A -> http_status=200 returned=2 all_rows_match_grade=True companies=松间文化传播, 示例科技有限公司
+grade=B -> http_status=200 returned=1 all_rows_match_grade=True companies=环轨数据服务
+grade=C -> http_status=200 returned=1 all_rows_match_grade=True companies=灯野智能装备
+grade=D -> http_status=200 returned=1 all_rows_match_grade=True companies=港屿物流
+stage=qualified -> http_status=200 returned=1 all_rows_match_stage=True
+stage=proposal -> http_status=200 returned=1 all_rows_match_stage=True
+stage=new -> http_status=200 returned=1 all_rows_match_stage=True
+stage=contacted -> http_status=200 returned=1 all_rows_match_stage=True
+stage=visit_done -> http_status=200 returned=1 all_rows_match_stage=True
+
+grade_stage_filter_verdict=PASS
+
+detail_follow_up_count=3
+detail_follow_up_fields=channel, happened_at, next_step, summary
+detail_confirmed_note_fields=confirmed_at, held_at, needs, next_step
+detail_confirmed_note.needs=需要可容纳 40 人的固定会议室档期，以及产业对接活动的参与名额。
+detail_confirmed_note.next_step=联合方案里写清档期与名额
+verdict=PASS
+
+FIELD_COVERAGE_OVERALL=PASS

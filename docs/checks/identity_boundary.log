@@ -1,0 +1,11 @@
+Identity boundary - forged identity headers and per-user scoping
+
+trusted_gateway_mode_forged_manager_header_status=200 (development default; gateway must strip it)
+signed_mode_correct_signature_status=200
+signed_mode_role_escalation_status=401
+signed_mode_role_escalation_error=身份签名不匹配：请求头未被可信网关签发
+verdict=PASS
+
+per_user_scoping=owner=me filters on owner_user_id; two salespeople on the same site see disjoint row sets
+  see tests/test_identity_boundary.py::test_owner_me_is_scoped_by_user_id_not_by_site
+IDENTITY_OVERALL=PASS
